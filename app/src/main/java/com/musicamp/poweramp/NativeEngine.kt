@@ -44,7 +44,7 @@ object DspHolder {
 /** MediaExtractor + MediaCodec decoder with float output where the codec supports it. */
 class MediaCodecSource(context: Context, uri: Uri?, path: String, private val ext: String = "") : PcmSource {
     private val extractor = MediaExtractor()
-    private val codec: MediaCodec
+    private var codec: MediaCodec
     private val inFormat: MediaFormat
     private var channels: Int
     override var sampleRate: Int
@@ -58,6 +58,7 @@ class MediaCodecSource(context: Context, uri: Uri?, path: String, private val ex
     private var skipUntilUs = -1L
     private val info = MediaCodec.BufferInfo()
     private val mime: String
+    private var requestedEncoding = AudioFormat.ENCODING_PCM_16BIT
 
     init {
         if (uri != null) extractor.setDataSource(context, uri, null) else extractor.setDataSource(path)
@@ -77,15 +78,21 @@ class MediaCodecSource(context: Context, uri: Uri?, path: String, private val ex
         f.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
         try {
             codec.configure(f, null, null, 0)
+            requestedEncoding = AudioFormat.ENCODING_PCM_FLOAT
         } catch (_: Exception) {
-            codec.configure(inFormat, null, null, 0) // decoder refuses float output: take its default
+            // decoder refuses float output: take its default (16-bit)
+            try { codec.release() } catch (_: Exception) {}
+            codec = MediaCodec.createDecoderByType(mime)
+            codec.configure(inFormat, null, null, 0)
         }
+        pcmEncoding = requestedEncoding
         codec.start()
         readOutputFormat(codec.outputFormat)
     }
 
     private fun readOutputFormat(f: MediaFormat) {
-        if (f.containsKey(MediaFormat.KEY_PCM_ENCODING)) pcmEncoding = f.getInteger(MediaFormat.KEY_PCM_ENCODING)
+        // Decoders that omit KEY_PCM_ENCODING emit what we asked for (16-bit unless float was accepted)
+        pcmEncoding = if (f.containsKey(MediaFormat.KEY_PCM_ENCODING)) f.getInteger(MediaFormat.KEY_PCM_ENCODING) else requestedEncoding
         if (f.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
         if (f.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
     }
