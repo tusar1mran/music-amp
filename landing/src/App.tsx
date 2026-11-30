@@ -58,7 +58,7 @@ const WALKTHROUGH_STEPS = [
   {
     id: 'library',
     label: 'Instant Local Library',
-    caption: 'Browse songs, folders, albums, artists, genres, and playlists.',
+    caption: 'Browse songs, folders, albums, artists, genres, and playlists, with duets listed under each artist.',
   },
   {
     id: 'settings',
@@ -137,6 +137,10 @@ const FAQ_GROUPS = [
       {
         q: 'Does it work with Bluetooth, Android Auto, and the lock screen?',
         a: 'Yes. Playback runs in a foreground media service with lock-screen and notification controls (you choose the buttons), headset and Bluetooth buttons (press once to play or pause, twice for the next track, three times for the previous one), Android Auto browsing and voice search, home-screen widgets in three sizes, pause on unplug and resume when your headphones reconnect.',
+      },
+      {
+        q: 'Can it hide short clips and group duets under each artist?',
+        a: 'Yes. In Settings › Library you choose the shortest song MusicAmp shows, from off up to 5 minutes (for example 1 minute or 1.5 minutes), so voice notes and short clips stay out of the library, player and queue. Songs tagged with several artists, such as "Atif Aslam, Shreya Ghoshal", are listed under each of them, so opening one artist shows every song they are on. Band names like "Earth, Wind & Fire" stay whole.',
       },
       {
         q: 'Can it edit tags, import playlists and show lyrics?',
@@ -935,7 +939,7 @@ export default function App() {
               {
                 icon: Tags,
                 title: 'Tags, lyrics & playlists',
-                desc: 'Edit tags right in FLAC and MP3 files, synced LRC lyrics, m3u/m3u8/pls import and export, sort orders and grid views.',
+                desc: 'Edit tags right in FLAC and MP3 files, synced LRC lyrics, m3u/m3u8/pls import and export, duets grouped under each artist, and a minimum song length to hide short clips.',
               },
               {
                 icon: Radio,

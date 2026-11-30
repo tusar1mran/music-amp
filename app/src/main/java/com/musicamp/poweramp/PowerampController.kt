@@ -706,7 +706,8 @@ class PowerampController(private val context: Context) {
 
     // 6. Library
     var autoScanOnStartup by mutableStateOf(true)
-    var ignoreShortTracks by mutableStateOf(true)
+    /** Settings > Library > Hide Short Tracks: songs shorter than this are left out of the library (0 = show all). */
+    var minTrackDurationSec by mutableIntStateOf(30)
     val selectedMusicFolders = mutableStateListOf("/sdcard/Music", "/sdcard/Download")
 
     // 7. Headset / Bluetooth
@@ -761,6 +762,49 @@ class PowerampController(private val context: Context) {
      */
     fun tagMatches(raw: String, filter: String): Boolean =
         raw.trim().equals(filter.trim(), ignoreCase = true) || splitMultiValueTag(raw).any { it.equals(filter, ignoreCase = true) }
+
+    /**
+     * Settings > Library > Group Collaborations by Artist. When on, a combined artist tag such as
+     * "Atif Aslam, Shreya Ghoshal" or "Atif Aslam & X" is listed under each artist, so opening
+     * "Atif Aslam" shows every song his name is on.
+     */
+    var smartArtistGrouping by mutableStateOf(true)
+
+    /**
+     * Builds an artist splitter for [tracks] (build it once per grouping pass, then call it per track).
+     *
+     * On top of [splitMultiValueTag], a value is split on collaboration separators (, & + / x feat. ft. with and vs.)
+     * only when one of its parts is a known artist: an artist that has songs on its own, or a name found in two
+     * or more different combined tags. Band names such as "Earth, Wind & Fire" or "AC/DC" therefore stay whole.
+     */
+    fun artistSplitter(tracks: List<AudioTrack>): (String) -> List<String> {
+        if (!smartArtistGrouping) return { splitMultiValueTag(it) }
+        fun collabParts(v: String) = v.split(COLLAB_SEPARATORS).map { it.trim() }.filter { it.isNotEmpty() }
+        val values = HashSet<String>()
+        for (t in tracks) {
+            splitMultiValueTag(t.artist).forEach { values.add(it) }
+            splitMultiValueTag(t.albumArtist).forEach { values.add(it) }
+        }
+        val known = HashSet<String>()
+        val partSeenIn = HashMap<String, Int>()
+        for (v in values) {
+            val parts = collabParts(v)
+            if (parts.size <= 1) known.add(v.lowercase())
+            else parts.map { it.lowercase() }.distinct().forEach { partSeenIn[it] = (partSeenIn[it] ?: 0) + 1 }
+        }
+        partSeenIn.forEach { (name, count) -> if (count >= 2) known.add(name) }
+        known.remove(UNKNOWN_ARTIST.lowercase())
+        return { raw ->
+            splitMultiValueTag(raw).flatMap { v ->
+                val parts = collabParts(v)
+                if (parts.size > 1 && parts.any { it.lowercase() in known }) parts else listOf(v)
+            }.distinctBy { it.lowercase() }
+        }
+    }
+
+    /** True when the artist tag [raw] belongs under [filter], using a splitter from [artistSplitter]. */
+    fun artistMatches(raw: String, filter: String, split: (String) -> List<String>): Boolean =
+        raw.trim().equals(filter.trim(), ignoreCase = true) || split(raw).any { it.equals(filter.trim(), ignoreCase = true) }
 
     // ==========================================================================================
     // Device volume (knob <-> hardware volume keys)
@@ -982,7 +1026,7 @@ class PowerampController(private val context: Context) {
             }
         }
         safSidecars = side
-        val minDuration = if (ignoreShortTracks) 30_000L else 0L
+        val minDuration = minTrackDurationSec.coerceAtLeast(0) * 1000L
         return tracks.filter { it.durationMs >= minDuration && it.id !in hiddenTrackIds }
     }
 
@@ -1056,7 +1100,7 @@ class PowerampController(private val context: Context) {
             proj += MediaStore.Audio.Media.GENRE
             proj += MediaStore.Audio.Media.ALBUM_ARTIST
         }
-        val minDuration = if (ignoreShortTracks) 30_000L else 0L
+        val minDuration = minTrackDurationSec.coerceAtLeast(0) * 1000L
         val selection = "${MediaStore.Audio.Media.IS_RINGTONE} = 0 AND " +
             "${MediaStore.Audio.Media.IS_NOTIFICATION} = 0 AND " +
             "${MediaStore.Audio.Media.IS_ALARM} = 0 AND " +
@@ -1208,12 +1252,18 @@ class PowerampController(private val context: Context) {
                 lastPlayedTimestamp = saved.optLong("lastPlayed", 0L)
             )
         }
-        val playingNow = isPlaying && mediaPlayer != null
         val previousCurrentId = currentTrack?.id
         val previousPositionMs = currentPositionMs
+        // A playing track that left the library (Hide Short Tracks raised, file deleted) must not keep playing
+        // behind another track's details
+        val currentGone = previousCurrentId != null && merged.none { it.id == previousCurrentId }
+        if (currentGone && isPlaying) pause()
+        val playingNow = isPlaying && mediaPlayer != null
         allTracks.clear()
         allTracks.addAll(merged)
         restoreQueue()
+        val keptIds = merged.mapTo(HashSet()) { it.id }
+        queueTracks.removeAll { it.id !in keptIds }
 
         val idx = merged.indexOfFirst { it.id == previousId }.takeIf { it >= 0 } ?: 0
         currentTrackIndex = idx
@@ -2562,7 +2612,8 @@ class PowerampController(private val context: Context) {
         albumArtOnLockscreen = true
         lockscreenPlayerEnabled = false
         autoScanOnStartup = true
-        ignoreShortTracks = true
+        minTrackDurationSec = 30
+        smartArtistGrouping = true
         headsetButtonsEnabled = true
         bluetoothDvcEnabled = true
         androidAutoEnabled = true
@@ -3625,7 +3676,8 @@ class PowerampController(private val context: Context) {
         o.put("backgroundSaturation", backgroundSaturation.toDouble()); o.put("backgroundDimOpacity", backgroundDimOpacity.toDouble())
         o.put("autoDownloadAlbumArtNet", autoDownloadAlbumArt); o.put("albumArtWifiOnly", albumArtWifiOnly); o.put("highResAlbumArt", highResAlbumArt)
         o.put("preferEmbeddedArt", preferEmbeddedArt); o.put("albumArtOnLockscreen", albumArtOnLockscreen); o.put("lockscreenPlayerEnabled", lockscreenPlayerEnabled)
-        o.put("autoScanOnStartup", autoScanOnStartup); o.put("ignoreShortTracks", ignoreShortTracks)
+        o.put("autoScanOnStartup", autoScanOnStartup); o.put("minTrackDurationSec", minTrackDurationSec)
+        o.put("smartArtistGrouping", smartArtistGrouping)
         o.put("folders", JSONArray().also { a -> selectedMusicFolders.forEach { a.put(it) } })
         o.put("headsetButtonsEnabled", headsetButtonsEnabled); o.put("bluetoothDvcEnabled", bluetoothDvcEnabled)
         o.put("androidAutoEnabled", androidAutoEnabled); o.put("scrobblingEnabled", scrobblingEnabled)
@@ -3805,7 +3857,10 @@ class PowerampController(private val context: Context) {
             albumArtOnLockscreen = o.optBoolean("albumArtOnLockscreen", albumArtOnLockscreen)
             lockscreenPlayerEnabled = o.optBoolean("lockscreenPlayerEnabled", lockscreenPlayerEnabled)
             autoScanOnStartup = o.optBoolean("autoScanOnStartup", autoScanOnStartup)
-            ignoreShortTracks = o.optBoolean("ignoreShortTracks", ignoreShortTracks)
+            // Older builds stored an on/off "ignoreShortTracks" (on = 30 s)
+            minTrackDurationSec = if (o.has("minTrackDurationSec")) o.optInt("minTrackDurationSec", 30).coerceIn(0, 600)
+                else if (o.optBoolean("ignoreShortTracks", true)) 30 else 0
+            smartArtistGrouping = o.optBoolean("smartArtistGrouping", smartArtistGrouping)
             o.optJSONArray("folders")?.let { a ->
                 selectedMusicFolders.clear()
                 for (i in 0 until a.length()) selectedMusicFolders.add(a.getString(i))
@@ -3964,6 +4019,14 @@ class PowerampController(private val context: Context) {
     /** Reacts to audio settings changed from the Settings screen (they are plain state the UI writes to). */
     @OptIn(FlowPreview::class)
     private fun startSettingWatchers() {
+        // Hide Short Tracks: re-read the library once the slider settles
+        scope.launch {
+            snapshotFlow { minTrackDurationSec }.drop(1).debounce(800L)
+                .collect {
+                    while (scanning) delay(300L) // a scan already running would drop this request
+                    refreshLibrary(showFeedback = false, deepScan = false)
+                }
+        }
         scope.launch {
             snapshotFlow { Triple(replayGainMode, replayGainPreampDb, limitEnabled) }.drop(1).debounce(250L)
                 .collect { applyReplayGain() }
@@ -3993,3 +4056,11 @@ class PowerampController(private val context: Context) {
         startSettingWatchers()
     }
 }
+
+private const val UNKNOWN_ARTIST = "Unknown artist"
+
+/** Separators between collaborating artists: , & + / and the words x, feat., ft., featuring, with, and, vs. */
+private val COLLAB_SEPARATORS = Regex(
+    """\s*(?:[,&+/]|\s(?:feat\.?|ft\.?|featuring|with|x|and|vs\.?)(?=\s))\s*""",
+    RegexOption.IGNORE_CASE
+)

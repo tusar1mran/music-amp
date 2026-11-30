@@ -517,10 +517,18 @@ class PlaybackService : MediaBrowserService() {
                 .sortedBy { it.key.lowercase() }
                 .take(MAX_ITEMS)
                 .map { (album, list) -> browsable(PREFIX_ALBUM + Uri.encode(album), album, list.first().albumArtist) }
-            parentId == ID_ARTISTS -> tracks.groupBy { it.artist }.entries
-                .sortedBy { it.key.lowercase() }
-                .take(MAX_ITEMS)
-                .map { (artist, list) -> browsable(PREFIX_ARTIST + Uri.encode(artist), artist, "${list.size} songs") }
+            parentId == ID_ARTISTS -> {
+                // Same grouping as the app's Artists page: collaborations are listed under each artist
+                val split = controller.artistSplitter(tracks.toList())
+                val byArtist = LinkedHashMap<String, Pair<String, Int>>()
+                for (t in tracks) for (a in split(t.artist)) {
+                    val k = a.lowercase()
+                    byArtist[k] = (byArtist[k]?.first ?: a) to ((byArtist[k]?.second ?: 0) + 1)
+                }
+                byArtist.values.sortedBy { it.first.lowercase() }
+                    .take(MAX_ITEMS)
+                    .map { (artist, n) -> browsable(PREFIX_ARTIST + Uri.encode(artist), artist, "$n songs") }
+            }
             parentId == ID_PLAYLISTS -> controller.playlists.take(MAX_ITEMS)
                 .map { browsable("$PREFIX_PLAYLIST${it.id}", it.name, "${it.trackIds.size} songs") }
             parentId == ID_STREAMS -> controller.streams.take(MAX_ITEMS).map { streamItem(it) }
@@ -540,7 +548,8 @@ class PlaybackService : MediaBrowserService() {
             }
             parentId.startsWith(PREFIX_ARTIST) -> {
                 val artist = Uri.decode(parentId.removePrefix(PREFIX_ARTIST))
-                tracks.filter { it.artist == artist }
+                val split = controller.artistSplitter(tracks.toList())
+                tracks.filter { controller.artistMatches(it.artist, artist, split) }
             }
             parentId.startsWith(PREFIX_PLAYLIST) -> {
                 val id = parentId.removePrefix(PREFIX_PLAYLIST).toLongOrNull() ?: return null

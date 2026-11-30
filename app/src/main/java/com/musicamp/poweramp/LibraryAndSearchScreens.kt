@@ -173,13 +173,22 @@ private fun LibraryCategoriesList(controller: PowerampController) {
     // Snapshot tracks cleanly so scrolling never recomputes stats/groupings on every frame
     val libraryTracks = controller.allTracks.toList()
     val trackCount = libraryTracks.size
-    val (albumCount, artistCount, artistList, genreList) = remember(libraryTracks) {
+    val smartArtists = controller.smartArtistGrouping
+    val tagSeps = controller.tagSeparators.toList()
+    val (albumCount, artistCount, artistList, genreList) = remember(libraryTracks, smartArtists, tagSeps) {
         val albums = libraryTracks.map { it.album }.distinct().size
-        val artists = libraryTracks.map { it.artist }.distinct().size
-        val topArtists = libraryTracks.groupBy { it.artist }.entries
-            .sortedByDescending { it.value.size }
+        // Same grouping as the Artists category, so the counts and the artist pages agree
+        val split = controller.artistSplitter(libraryTracks)
+        val byArtist = LinkedHashMap<String, Pair<String, Int>>()
+        for (t in libraryTracks) for (a in split(t.artist)) {
+            val k = a.lowercase()
+            byArtist[k] = (byArtist[k]?.first ?: a) to ((byArtist[k]?.second ?: 0) + 1)
+        }
+        val artists = byArtist.size
+        val topArtists = byArtist.values
+            .sortedByDescending { it.second }
             .take(10)
-            .map { e -> e.key to "${e.value.size} ${if (e.value.size == 1) "song" else "songs"}" }
+            .map { (name, n) -> name to "$n ${if (n == 1) "song" else "songs"}" }
         val topGenres = libraryTracks.groupBy { it.genre }.entries
             .sortedWith(compareBy({ it.key == "Unknown genre" }, { -it.value.size }))
             .take(8)
@@ -370,7 +379,11 @@ private fun LibraryCategoriesList(controller: PowerampController) {
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = if (trackCount == 0) "Allow audio access or add music to this device"
+                                        text = if (trackCount == 0) {
+                                            if (controller.minTrackDurationSec > 0) "Songs shorter than ${shortTrackLabel(controller.minTrackDurationSec)} are hidden. " +
+                                                "Change it in Settings › Library › Hide Short Tracks"
+                                            else "Allow audio access or add music to this device"
+                                        }
                                         else "$albumCount ${if (albumCount == 1) "album" else "albums"}  |  " +
                                             "$artistCount ${if (artistCount == 1) "artist" else "artists"}",
                                         color = Color(0xB3FFFFFF),
@@ -449,6 +462,8 @@ private fun LibraryCategoriesList(controller: PowerampController) {
                 if (artistList.isEmpty()) {
                     Text(text = "No artists yet", color = PowerampTextSecondary, fontSize = 13.sp)
                 } else LazyRow(
+                    // Fresh scroll state when the top artist changes, so a rescan shows the list from its start
+                    state = remember(artistList.first().first) { androidx.compose.foundation.lazy.LazyListState() },
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     items(
@@ -534,6 +549,7 @@ private fun LibraryCategoriesList(controller: PowerampController) {
                 if (genreList.isEmpty()) {
                     Text(text = "No genres yet", color = PowerampTextSecondary, fontSize = 13.sp)
                 } else LazyRow(
+                    state = remember(genreList.first()) { androidx.compose.foundation.lazy.LazyListState() },
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     items(
@@ -751,48 +767,54 @@ private fun LibraryCategoryDetailView(
     val hasExplicitSort = controller.sortOrderByCategory[category] != null || controller.sortReversedByCategory[category] != null
 
     val tagSepsSnapshot = controller.tagSeparators.toList()
+    val smartArtists = controller.smartArtistGrouping
+    // One splitter per library/settings change: collaborations such as "A, B" are listed under each artist
+    val artistSplit = remember(tracksSnapshot, tagSepsSnapshot, smartArtists) { controller.artistSplitter(tracksSnapshot) }
     val groupingItems: List<Triple<String, String, AudioTrack?>>? = remember(
-        category, subFilter, tracksSnapshot, playlistsSnapshot, currentSortOrder, currentSortReversed, tagSepsSnapshot
+        category, subFilter, tracksSnapshot, playlistsSnapshot, currentSortOrder, currentSortReversed, tagSepsSnapshot, artistSplit
     ) {
         if (subFilter == null) {
-            fun groupMulti(extract: (AudioTrack) -> String): List<Triple<String, String, AudioTrack?>> {
+            fun groupMulti(
+                split: (String) -> List<String> = { controller.splitMultiValueTag(it) },
+                extract: (AudioTrack) -> String
+            ): List<Triple<String, String, AudioTrack?>> {
                 val buckets = LinkedHashMap<String, MutableList<AudioTrack>>()
                 val displayNames = HashMap<String, String>()
                 for (t in tracksSnapshot) {
-                    for (valStr in controller.splitMultiValueTag(extract(t))) {
+                    for (valStr in split(extract(t))) {
                         val key = valStr.lowercase()
                         displayNames.putIfAbsent(key, valStr)
                         buckets.getOrPut(key) { mutableListOf() }.add(t)
                     }
                 }
                 return buckets.entries.map { (k, list) ->
-                    Triple(displayNames[k] ?: k, "${list.size} songs", list.firstOrNull())
+                    Triple(displayNames[k] ?: k, "${songsLabel(list.size)}", list.firstOrNull())
                 }.sortedBy { it.first.lowercase() }
             }
             val base: List<Triple<String, String, AudioTrack?>>? = when (category) {
                 LibraryCategory.FOLDERS, LibraryCategory.FOLDERS_HIERARCHY -> {
                     tracksSnapshot.groupBy { it.folderName }
-                        .map { (folder, tracks) -> Triple(folder, "${tracks.size} songs | ${tracks.first().folderPath}", tracks.firstOrNull()) }
+                        .map { (folder, tracks) -> Triple(folder, "${songsLabel(tracks.size)} | ${tracks.first().folderPath}", tracks.firstOrNull()) }
                         .sortedBy { it.first.lowercase() }
                 }
                 LibraryCategory.ALBUMS -> {
                     tracksSnapshot.groupBy { it.album }
-                        .map { (album, tracks) -> Triple(album, "${tracks.first().artist} • ${tracks.size} songs", tracks.firstOrNull()) }
+                        .map { (album, tracks) -> Triple(album, "${tracks.first().artist} • ${songsLabel(tracks.size)}", tracks.firstOrNull()) }
                         .sortedBy { it.first.lowercase() }
                 }
-                LibraryCategory.ARTISTS -> groupMulti { it.artist }
-                LibraryCategory.ALBUM_ARTISTS -> groupMulti { it.albumArtist }
+                LibraryCategory.ARTISTS -> groupMulti(artistSplit) { it.artist }
+                LibraryCategory.ALBUM_ARTISTS -> groupMulti(artistSplit) { it.albumArtist }
                 LibraryCategory.GENRES -> groupMulti { it.genre }
                 LibraryCategory.YEARS -> {
                     tracksSnapshot.groupBy { yearLabel(it.year) }
-                        .map { (yr, tracks) -> Triple(yr, "${tracks.size} songs", tracks.firstOrNull()) }
+                        .map { (yr, tracks) -> Triple(yr, "${songsLabel(tracks.size)}", tracks.firstOrNull()) }
                         .sortedByDescending { it.first }
                 }
                 LibraryCategory.COMPOSERS -> groupMulti { it.composer }
                 LibraryCategory.PLAYLISTS -> {
                     val byId = tracksSnapshot.associateBy { it.id }
                     playlistsSnapshot.map { pl ->
-                        Triple(pl.name, "${pl.trackIds.size} songs", pl.trackIds.firstOrNull()?.let { byId[it] })
+                        Triple(pl.name, "${songsLabel(pl.trackIds.size)}", pl.trackIds.firstOrNull()?.let { byId[it] })
                     }
                 }
                 else -> null
@@ -802,7 +824,7 @@ private fun LibraryCategoryDetailView(
     }
 
     val filteredTracks: List<AudioTrack> = remember(
-        category, subFilter, tracksSnapshot, playlistsSnapshot, queueSnapshot, currentSortOrder, currentSortReversed, hasExplicitSort, tagSepsSnapshot
+        category, subFilter, tracksSnapshot, playlistsSnapshot, queueSnapshot, currentSortOrder, currentSortReversed, hasExplicitSort, tagSepsSnapshot, artistSplit
     ) {
         val raw = when (category) {
             LibraryCategory.ALL_SONGS -> tracksSnapshot
@@ -811,9 +833,9 @@ private fun LibraryCategoryDetailView(
             LibraryCategory.ALBUMS ->
                 tracksSnapshot.filter { subFilter == null || it.album == subFilter }
             LibraryCategory.ARTISTS ->
-                tracksSnapshot.filter { subFilter == null || controller.tagMatches(it.artist, subFilter) }
+                tracksSnapshot.filter { subFilter == null || controller.artistMatches(it.artist, subFilter, artistSplit) }
             LibraryCategory.ALBUM_ARTISTS ->
-                tracksSnapshot.filter { subFilter == null || controller.tagMatches(it.albumArtist, subFilter) }
+                tracksSnapshot.filter { subFilter == null || controller.artistMatches(it.albumArtist, subFilter, artistSplit) }
             LibraryCategory.GENRES ->
                 tracksSnapshot.filter { subFilter == null || controller.tagMatches(it.genre, subFilter) }
             LibraryCategory.YEARS ->
@@ -2247,3 +2269,14 @@ fun PowerampSearchScreen(controller: PowerampController, modifier: Modifier = Mo
 @Composable
 fun PowerampLyricsScreen(controller: PowerampController, modifier: Modifier = Modifier) =
     LookAndFeelScope(controller) { PowerampLyricsScreenContent(controller, modifier) }
+
+/** "1 song" / "3 songs". */
+internal fun songsLabel(n: Int): String = "$n ${if (n == 1) "song" else "songs"}"
+
+/** Hide Short Tracks value as text: "Off", "30 s", "1 min", "1 min 30 s". */
+internal fun shortTrackLabel(sec: Int): String = when {
+    sec <= 0 -> "Off"
+    sec % 60 == 0 -> "${sec / 60} min"
+    sec > 60 -> "${sec / 60} min ${sec % 60} s"
+    else -> "$sec s"
+}

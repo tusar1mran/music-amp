@@ -1,6 +1,7 @@
 package com.musicamp.poweramp
 
 import android.app.Activity
+import kotlin.math.roundToInt
 import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -2187,11 +2188,44 @@ private fun PowerampSettingsOverlayContent(controller: PowerampController) {
                             }
                         }
                         item {
+                            val sec = controller.minTrackDurationSec
+                            fun label(s: Int) = shortTrackLabel(s)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SettingSliderRow(
+                                    title = "Hide Short Tracks",
+                                    subtitle = "Songs shorter than this are left out of the library, player and queue, " +
+                                        "e.g. voice notes, ringtones and short clips. Off shows everything.",
+                                    displayValue = if (sec <= 0) "Off (show all songs)" else "Shorter than ${label(sec)}",
+                                    // 0 to 5 minutes in 5-second steps
+                                    fraction = (sec / 300f).coerceIn(0f, 1f),
+                                    onFractionChange = { f ->
+                                        val s = ((f * 300f) / 5f).roundToInt() * 5
+                                        if (s != controller.minTrackDurationSec) controller.minTrackDurationSec = s
+                                    }
+                                )
+                                SettingChipSelectorRow(
+                                    title = "Quick pick",
+                                    options = listOf("Off", "30 s", "1 min", "1 min 30 s", "2 min"),
+                                    selected = label(sec),
+                                    onSelect = { opt ->
+                                        controller.minTrackDurationSec = when (opt) {
+                                            "30 s" -> 30
+                                            "1 min" -> 60
+                                            "1 min 30 s" -> 90
+                                            "2 min" -> 120
+                                            else -> 0
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                        item {
                             SettingToggleRow(
-                                title = "Ignore Short Tracks (< 30s)",
-                                subtitle = "Filter out voice notes, ringtones and alarms",
-                                checked = controller.ignoreShortTracks,
-                                onCheckedChange = { controller.ignoreShortTracks = it }
+                                title = "Group Collaborations by Artist",
+                                subtitle = "A song tagged \"Atif Aslam, Shreya Ghoshal\" or \"Atif Aslam & …\" is listed under each artist, " +
+                                    "so opening Atif Aslam shows all his songs. Names like \"Earth, Wind & Fire\" stay whole.",
+                                checked = controller.smartArtistGrouping,
+                                onCheckedChange = { controller.smartArtistGrouping = it }
                             )
                         }
                         item {
