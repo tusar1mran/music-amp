@@ -130,11 +130,11 @@ fun PlayerPillButton(
     }
 }
 
-/** Dark rounded backing behind text while a visualization runs, so it stays readable. */
+/** Rounded backing behind text while a visualization runs, so it stays readable: dark under light text, light under dark text. */
 fun Modifier.visChip(enabled: Boolean, corner: Dp = 14.dp): Modifier =
     if (!enabled) this else this
         .clip(RoundedCornerShape(corner))
-        .background(Color(0xB3000000))
+        .background(if (AppTheme.isDark) Color(0xB3000000) else Color(0xCCFFFFFF))
         .padding(horizontal = 8.dp, vertical = 2.dp)
 
 // ==========================================================================================

@@ -63,7 +63,7 @@ const WALKTHROUGH_STEPS = [
   {
     id: 'settings',
     label: 'Look & Feel Customization',
-    caption: 'Switch Poweramp, Dark, OLED, or Light mode & animations.',
+    caption: 'Switch MusicAmp, Dark, OLED, or Light themes, accent colours, fonts & animations.',
   },
 ] as const
 
@@ -84,7 +84,7 @@ const FAQ_GROUPS = [
       },
       {
         q: 'Does MusicAmp use the internet?',
-        a: 'Only for features you turn on. Album art download is off by default; when enabled it sends just the album and artist name to MusicBrainz and the Cover Art Archive, and can be limited to Wi-Fi. Internet radio streams connect to the stations you add. Everything else works offline.',
+        a: 'Only for features you turn on. Album art download is off by default; when enabled it sends just the album and artist name to MusicBrainz and the Cover Art Archive, and can be limited to Wi-Fi. Downloaded covers can be deleted any time from Settings › Album Art. Internet radio streams connect to the stations you add. Everything else works offline.',
       },
       {
         q: 'Which Android devices are supported?',
@@ -128,15 +128,15 @@ const FAQ_GROUPS = [
     items: [
       {
         q: 'Which themes and accent colors are included?',
-        a: 'MusicAmp includes 5 theme modes (Poweramp default, Light, Dark, Black OLED, and Follow System) plus 8 accent colors: Poweramp Green, Berry, Blue, Green, Orange, Teal, Purple, and Red. On Android 12+ you can also pick Material You to follow your wallpaper colours.',
+        a: 'MusicAmp includes 5 theme modes (MusicAmp default, Light, Dark, Black OLED, and Follow System) plus 8 accent colors: Amp Cyan, Berry, Blue, Green, Orange, Teal, Purple, and Red. On Android 12+ you can also pick Material You to follow your wallpaper colours.',
       },
       {
         q: 'Does it remember my queue, EQ, and playback position?',
-        a: 'Yes. MusicAmp saves your last track and exact position, EQ presets, DSP knobs, reverb, playlists, bookmarks, ratings, play counts, sort order and view style, and queue between runs.',
+        a: 'Yes. MusicAmp saves your last track and exact position, EQ presets, DSP knobs, reverb, playlists, bookmarks, ratings, play counts, sort order and view style, and queue between runs. You can also export all your settings and data to a backup file from Settings › Misc and import it again on the same or another phone.',
       },
       {
         q: 'Does it work with Bluetooth, Android Auto, and the lock screen?',
-        a: 'Yes. Playback runs in a foreground media service with lock-screen and notification controls (you choose the buttons), headset and Bluetooth buttons, Android Auto browsing and voice search, home-screen widgets in three sizes, pause on unplug and resume when your headphones reconnect.',
+        a: 'Yes. Playback runs in a foreground media service with lock-screen and notification controls (you choose the buttons), headset and Bluetooth buttons (press once to play or pause, twice for the next track, three times for the previous one), Android Auto browsing and voice search, home-screen widgets in three sizes, pause on unplug and resume when your headphones reconnect.',
       },
       {
         q: 'Can it edit tags, import playlists and show lyrics?',
@@ -147,9 +147,9 @@ const FAQ_GROUPS = [
 ]
 
 export default function App() {
-  // Default to Light mode (just like loafloafloaf.com's clean airy entry) with instant toggle to Poweramp / Dark / OLED!
+  // Default to Light mode (just like loafloafloaf.com's clean airy entry) with instant toggle to MusicAmp / Dark / OLED!
   const [themeId, setThemeId] = useState<ThemeModeId>('light')
-  const [accentId, setAccentId] = useState<AccentId>('poweramp-green')
+  const [accentId, setAccentId] = useState<AccentId>('amp-cyan')
   const [paletteOpen, setPaletteOpen] = useState(false)
 
   // Loaf-style interactive walkthrough carousel state
@@ -303,7 +303,7 @@ export default function App() {
 
   const activeWalk = WALKTHROUGH_STEPS[walkIdx]
   const toggleLightDark = () =>
-    setThemeId((prev) => (THEME_MODES[prev].isDark ? 'light' : 'poweramp'))
+    setThemeId((prev) => (THEME_MODES[prev].isDark ? 'light' : 'musicamp'))
 
   return (
     <div
@@ -349,12 +349,12 @@ export default function App() {
 
           {/* Right: Theme Switcher + Loaf-style Store/APK Download Badge */}
           <div className="flex items-center gap-2">
-            {/* Quick Light / Dark (Poweramp) toggle */}
+            {/* Quick Light / Dark (MusicAmp) toggle */}
             <button
               type="button"
               onClick={toggleLightDark}
               aria-label="Toggle Light and Dark Theme"
-              title={theme.isDark ? 'Switch to Light Mode' : 'Switch to Poweramp Dark Mode'}
+              title={theme.isDark ? 'Switch to Light Mode' : 'Switch to MusicAmp Dark Mode'}
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ma-border)] bg-[var(--ma-surface)] text-[var(--ma-text)] transition-colors hover:border-[var(--ma-accent)]"
             >
               {theme.isDark ? (
@@ -813,7 +813,7 @@ export default function App() {
             </h2>
             <p className="mt-4 max-w-md text-base leading-relaxed text-[var(--ma-text-muted)]">
               Pick from MusicAmp’s real built-in skins — daylight Light, charcoal
-              Dark, battery-saving Black (OLED), or signature Poweramp — and pair
+              Dark, battery-saving Black (OLED), or signature MusicAmp — and pair
               them with 8 vibrant accents from{' '}
               <code className="font-mono-tech text-xs text-[var(--ma-accent)]">
                 Theme.kt
@@ -866,7 +866,7 @@ export default function App() {
                       className="h-3 w-3 rounded-full"
                       style={{ backgroundColor: c.main }}
                     />
-                    {c.name.replace('Poweramp ', '')}
+                    {c.name.replace('Amp ', '')}
                   </button>
                 )
               })}
@@ -876,7 +876,7 @@ export default function App() {
             <ol className="mt-7 space-y-3 text-sm font-medium text-[var(--ma-text)]">
               {[
                 'Open Settings → Look and Feel inside MusicAmp',
-                'Choose Poweramp, Light, Dark, Black (OLED), or Follow System',
+                'Choose MusicAmp, Light, Dark, Black (OLED), or Follow System',
                 'Pick any of the 8 accent colors — every screen recomposes instantly',
               ].map((line, idx) => (
                 <li key={line} className="flex items-center gap-3">
@@ -950,7 +950,7 @@ export default function App() {
               {
                 icon: ListMusic,
                 title: 'Remembers every detail',
-                desc: 'Exact track position, EQ presets, DSP knobs, reverb, queue, bookmarks, sleep timer, playlists and view settings persist between runs.',
+                desc: 'Exact track position, EQ presets, DSP knobs, reverb, queue, bookmarks, sleep timer, playlists and view settings persist between runs, and export to a backup file you can import later.',
               },
             ].map((item) => (
               <div

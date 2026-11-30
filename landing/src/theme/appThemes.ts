@@ -1,7 +1,7 @@
-export type ThemeModeId = 'poweramp' | 'dark' | 'oled' | 'light'
+export type ThemeModeId = 'musicamp' | 'dark' | 'oled' | 'light'
 
 export type AccentId =
-  | 'poweramp-green'
+  | 'amp-cyan'
   | 'berry'
   | 'blue'
   | 'green'
@@ -38,10 +38,10 @@ export interface AccentSpec {
 
 /** Exact color tokens from app/src/main/java/com/musicamp/poweramp/Theme.kt */
 export const THEME_MODES: Record<ThemeModeId, ThemeModeSpec> = {
-  poweramp: {
-    id: 'poweramp',
-    label: 'Poweramp',
-    shortLabel: 'Poweramp',
+  musicamp: {
+    id: 'musicamp',
+    label: 'MusicAmp',
+    shortLabel: 'MusicAmp',
     isDark: true,
     bg: '#000000',
     bgAlt: '#09090B',
@@ -106,11 +106,11 @@ export const THEME_MODES: Record<ThemeModeId, ThemeModeSpec> = {
 
 export const ACCENT_COLORS: AccentSpec[] = [
   {
-    id: 'poweramp-green',
-    name: 'Poweramp Green',
-    dark: '#00B812',
-    main: '#00FF19',
-    light: '#6BFF7B',
+    id: 'amp-cyan',
+    name: 'Amp Cyan',
+    dark: '#0098B3',
+    main: '#00E0FF',
+    light: '#6BEFFF',
     onAccent: '#000000',
   },
   {
@@ -172,22 +172,22 @@ export const ACCENT_COLORS: AccentSpec[] = [
 ]
 
 export function getResolvedAccent(mode: ThemeModeSpec, accent: AccentSpec) {
-  // Mirrors Theme.kt: if (AppTheme.isDark && accent != POWERAMP_GREEN) light else main
-  // On light mode, Poweramp Green (#00FF19) is very bright for text/buttons, so use dark shade (#00B812) for crisp contrast while keeping neon highlight
+  // Mirrors Theme.kt: if (AppTheme.isDark && accent != SIGNATURE_ACCENT) light else main
+  // On light mode, Amp Cyan (#00E0FF) is too bright for text/buttons, so use a darker cyan (#007C99) for contrast while keeping the bright highlight
   const primary =
-    mode.isDark && accent.id !== 'poweramp-green'
+    mode.isDark && accent.id !== 'amp-cyan'
       ? accent.light
-      : !mode.isDark && accent.id === 'poweramp-green'
-        ? '#00A814'
+      : !mode.isDark && accent.id === 'amp-cyan'
+        ? '#007C99'
         : accent.main
 
   const onAccent =
-    accent.id === 'poweramp-green' && mode.isDark ? '#000000' : '#FFFFFF'
+    accent.id === 'amp-cyan' && mode.isDark ? '#000000' : '#FFFFFF'
 
   const highlight = mode.isDark
     ? `${primary}33`
-    : accent.id === 'poweramp-green'
-      ? '#6BFF7B70'
+    : accent.id === 'amp-cyan'
+      ? '#6BEFFF70'
       : `${accent.light}40`
 
   return {

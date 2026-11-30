@@ -1135,30 +1135,30 @@ private fun PowerampEqPresetBottomSheetContent(controller: PowerampController) {
                     modifier = Modifier
                         .height(30.dp)
                         .clip(RoundedCornerShape(15.dp))
-                        .border(1.dp, Color(0xFFD2D5DC), RoundedCornerShape(15.dp))
+                        .border(1.dp, PowerampBorderGray, RoundedCornerShape(15.dp))
                         .clickable { activeFilter = "User" }
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Assigned", color = Color(0xFF4B4F58), fontSize = 12.sp, fontWeight = FontWeight.Bold.appWeight)
+                    Text("Assigned", color = PowerampTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold.appWeight)
                 }
 
                 Box(
                     modifier = Modifier
                         .height(30.dp)
                         .clip(RoundedCornerShape(15.dp))
-                        .border(1.dp, Color(0xFFD2D5DC), RoundedCornerShape(15.dp))
+                        .border(1.dp, PowerampBorderGray, RoundedCornerShape(15.dp))
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Device", color = Color(0xFF4B4F58), fontSize = 12.sp, fontWeight = FontWeight.Bold.appWeight)
+                    Text("Device", color = PowerampTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold.appWeight)
                 }
 
                 Box(
                     modifier = Modifier
                         .height(30.dp)
                         .clip(RoundedCornerShape(15.dp))
-                        .border(1.dp, Color(0xFFD2D5DC), RoundedCornerShape(15.dp))
+                        .border(1.dp, PowerampBorderGray, RoundedCornerShape(15.dp))
                         .clickable {
                             activeFilter = "All"
                             presetQuery = ""
@@ -1166,7 +1166,7 @@ private fun PowerampEqPresetBottomSheetContent(controller: PowerampController) {
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("✕  Reset filters", color = Color(0xFF4B4F58), fontSize = 12.sp, fontWeight = FontWeight.Bold.appWeight)
+                    Text("✕  Reset filters", color = PowerampTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold.appWeight)
                 }
             }
 
@@ -1610,9 +1610,9 @@ private fun PowerampSettingsOverlayContent(controller: PowerampController) {
                                 selected = controller.skinTheme,
                                 onSelect = { mode ->
                                     controller.skinTheme = mode
-                                    // Neon green belongs to the Poweramp theme; on light backgrounds it is unreadable
-                                    if (mode == "Poweramp") controller.accentColor = POWERAMP_GREEN
-                                    else if (controller.accentColor == POWERAMP_GREEN && mode == "Light") controller.accentColor = "Berry"
+                                    // The bright signature accent belongs to the MusicAmp theme; on light backgrounds it is hard to read
+                                    if (mode == "MusicAmp") controller.accentColor = SIGNATURE_ACCENT
+                                    else if (controller.accentColor == SIGNATURE_ACCENT && mode == "Light") controller.accentColor = "Berry"
                                 }
                             )
                         }
@@ -1668,8 +1668,16 @@ private fun PowerampSettingsOverlayContent(controller: PowerampController) {
                         }
                         item {
                             SettingToggleRow(
+                                title = "Keep Screen On",
+                                subtitle = "Always keep the screen on while MusicAmp is open",
+                                checked = controller.keepScreenOn,
+                                onCheckedChange = { controller.keepScreenOn = it }
+                            )
+                        }
+                        item {
+                            SettingToggleRow(
                                 title = "Rating Pill",
-                                subtitle = "Like / dislike buttons below the player controls",
+                                subtitle = "Like / dislike buttons on the player screen",
                                 checked = controller.showRatingPill,
                                 onCheckedChange = { controller.showRatingPill = it }
                             )
@@ -1877,7 +1885,7 @@ private fun PowerampSettingsOverlayContent(controller: PowerampController) {
                                     val eqLine = when {
                                         controller.bitPerfectActive -> "bypassed (bit-perfect)"
                                         controller.parametricEqEnabled -> "parametric, ${controller.parametricBands.count { it.enabled }} bands (${onOff(controller.eqEnabled)})"
-                                        else -> "10-band graphic (${onOff(controller.eqEnabled)})"
+                                        else -> "${controller.graphicBandCount}-band graphic (${onOff(controller.eqEnabled)})"
                                     }
                                     Text(
                                         text = "Engine: ${controller.engineStatus}\n" +
@@ -1994,8 +2002,16 @@ private fun PowerampSettingsOverlayContent(controller: PowerampController) {
                     "Album Art" -> {
                         item {
                             SettingToggleRow(
-                                title = "Download High-Res Artwork",
-                                subtitle = "Fetch high resolution 1000x1000 cover art",
+                                title = "Download Album Art",
+                                subtitle = "Search MusicBrainz / Cover Art Archive for covers missing from your files and folders",
+                                checked = controller.autoDownloadAlbumArt,
+                                onCheckedChange = { controller.autoDownloadAlbumArt = it }
+                            )
+                        }
+                        item {
+                            SettingToggleRow(
+                                title = "High Resolution",
+                                subtitle = "Larger covers (up to 1200 px). Uses more memory and download data",
                                 checked = controller.highResAlbumArt,
                                 onCheckedChange = { controller.highResAlbumArt = it }
                             )
@@ -2039,13 +2055,24 @@ private fun PowerampSettingsOverlayContent(controller: PowerampController) {
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(PowerampDialogBg)
-                                    .clickable {
-                                        controller.showToast("Cache Cleared", "Album art temporary files removed")
-                                    }
+                                    .clickable { controller.resetAlbumArtNegativeStatus() }
                                     .padding(16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("Clear Album Art Cache", color = Color(0xFFD32F2F), fontWeight = FontWeight.Bold.appWeight, fontSize = 15.sp)
+                                Text("Reset Negative Status", color = PowerampTextPrimary, fontWeight = FontWeight.Bold.appWeight, fontSize = 15.sp)
+                            }
+                        }
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(PowerampDialogBg)
+                                    .clickable { controller.deleteAlbumArtCache() }
+                                    .padding(16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Delete Album Art Cache", color = Color(0xFFD32F2F), fontWeight = FontWeight.Bold.appWeight, fontSize = 15.sp)
                             }
                         }
                     }
@@ -2204,7 +2231,7 @@ private fun PowerampSettingsOverlayContent(controller: PowerampController) {
                         item {
                             SettingToggleRow(
                                 title = "Headset Buttons Control",
-                                subtitle = "Single click Play/Pause, double click Next Track",
+                                subtitle = "Press once for Play/Pause, twice for Next track, three times for Previous track",
                                 checked = controller.headsetButtonsEnabled,
                                 onCheckedChange = { controller.headsetButtonsEnabled = it }
                             )
@@ -2366,18 +2393,35 @@ private fun PowerampSettingsOverlayContent(controller: PowerampController) {
                             )
                         }
                         item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(PowerampDialogBg)
-                                    .clickable {
-                                        controller.showToast("Settings Exported", "Backup saved to internal storage")
-                                    }
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("Export Settings & Presets Backup", color = PowerampTextPrimary, fontWeight = FontWeight.Bold.appWeight, fontSize = 15.sp)
+                            val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                                androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+                            ) { uri -> if (uri != null) controller.exportSettings(uri) }
+                            val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                                androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+                            ) { uri -> if (uri != null) controller.importSettings(uri) }
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(PowerampDialogBg)
+                                        .clickable { exportLauncher.launch("musicamp-settings.json") }
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("Export Settings/Data", color = PowerampTextPrimary, fontWeight = FontWeight.Bold.appWeight, fontSize = 15.sp)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(PowerampDialogBg)
+                                        .clickable { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("Import Settings/Data", color = PowerampTextPrimary, fontWeight = FontWeight.Bold.appWeight, fontSize = 15.sp)
+                                }
                             }
                         }
                         item {
@@ -2434,7 +2478,7 @@ private fun PowerampSettingsOverlayContent(controller: PowerampController) {
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Text(
                                     text = "Audiophile 64-bit float DSP audio engine with custom 10-band graphic/parametric equalizer, dynamic Waveseek navigation, real-time visualization, and Direct Volume Control (DVC).",
-                                    color = Color(0xFF555860),
+                                    color = PowerampTextSecondary,
                                     fontSize = 13.sp,
                                     lineHeight = 19.sp
                                 )
@@ -2483,14 +2527,14 @@ private fun PowerampSettingsOverlayContent(controller: PowerampController) {
                 }
 
                 val itemsList = listOf(
-                    Triple("Look and Feel", "Skin, player interface, language, notifications", Color(0xFF8380B6) to Icons.Filled.Layers),
+                    Triple("Look and Feel", "Theme, accent colour, font, player interface", Color(0xFF8380B6) to Icons.Filled.Layers),
                     Triple("Audio", "Crossfade, replay gain, volume, output", Color(0xFFC36A84) to Icons.Filled.VolumeUp),
                     Triple("Visualization", "Faded controls opacity, preset duration", Color(0xFF9167C2) to Icons.Filled.GraphicEq),
-                    Triple("Background", "Blur, details, intensity, saturation", Color(0xFF5D8F8D) to Icons.Filled.Wallpaper),
+                    Triple("Background", "Appearance, blur, saturation, dim", Color(0xFF5D8F8D) to Icons.Filled.Wallpaper),
                     Triple("Album Art", "Download, quality, cache cleanup", Color(0xFF6B9964) to Icons.Filled.Image),
-                    Triple("Library", "Rescan, music folders, list, queue options", Color(0xFF5A739C) to Icons.Filled.Folder),
+                    Triple("Library", "Rescan, music folders, tag separators, short tracks", Color(0xFF5A739C) to Icons.Filled.Folder),
                     Triple("Headset/Bluetooth", "Resume on connection, buttons, DVC per output", Color(0xFF4F87A8) to Icons.Filled.Tune),
-                    Triple("Misc", "Tweaks, export/import settings, battery optimization", PowerampTextSecondary to Icons.Filled.Settings),
+                    Triple("Misc", "Android Auto, notification buttons, scrobbling, export/import", PowerampTextSecondary to Icons.Filled.Settings),
                     Triple("About", "MusicAmp build-1013-uni (Full Version)", Color(0xFF5C6B73) to Icons.Filled.Info)
                 )
 
@@ -2714,7 +2758,7 @@ private fun PowerampSimpleInfoDialogContent(
         ) {
             Text(title, color = PowerampTextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold.appWeight)
             Spacer(modifier = Modifier.height(12.dp))
-            Text(body, color = Color(0xFF33363D), fontSize = 14.sp, lineHeight = 20.sp)
+            Text(body, color = PowerampTextSecondary, fontSize = 14.sp, lineHeight = 20.sp)
             Spacer(modifier = Modifier.height(18.dp))
             Box(
                 modifier = Modifier

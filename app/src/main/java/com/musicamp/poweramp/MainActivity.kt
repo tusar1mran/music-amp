@@ -129,7 +129,17 @@ class MainActivity : ComponentActivity() {
             val dark = AppTheme.isDark
             val bg = PowerampBg
             // Navigation bar follows the theme; status bar stays transparent over the accent header
+            val keepOn = controller.keepScreenOn
+            // Dark status bar icons where a light theme puts a plain light background under the status bar
+            val lightStatusBar = !dark && !controller.showSettingsScreen && when (controller.currentMainTab) {
+                MainNavTab.EQUALIZER, MainNavTab.SEARCH -> true
+                MainNavTab.LIBRARY -> controller.activeLibraryCategory != null // Home keeps its accent header
+                MainNavTab.PLAYER -> false // album art / visualization sits under the status bar
+            }
             SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = lightStatusBar
+                if (keepOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 window.navigationBarColor = bg.toArgb()
                 WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !dark
             }
@@ -411,9 +421,22 @@ fun PowerampRootApp(controller: PowerampController) {
             )
         }
         if (controller.showAlbumArtDialog) {
+            // Real details of the cover MusicAmp would show for this track
+            val artTrack = controller.actionTargetTrack ?: controller.currentTrack
+            val art by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, artTrack?.id) {
+                value = artTrack?.let { controller.loadArt(it) }
+            }
+            val body = when {
+                artTrack == null -> "No track selected."
+                art == null -> "No album art found for \"${artTrack.title}\".\n\n" +
+                    "MusicAmp looks for art embedded in the file and for cover images in its folder" +
+                    if (controller.autoDownloadAlbumArt) ", then downloads a cover when online." else ". Turn on Download Album Art in Settings > Album Art to search online."
+                else -> "\"${artTrack.title}\"\n\nResolution: ${art!!.width}×${art!!.height}\n" +
+                    "Preferred source: ${if (controller.preferEmbeddedArt) "embedded art" else "folder image"}"
+            }
             PowerampSimpleInfoDialog(
                 title = "Album Art",
-                body = "Current track uses MusicAmp's default High-Contrast Vector Mountain artwork.\n\nResolution: 1080×1080 (Hi-Res Vector)\nCache: Verified",
+                body = body,
                 onDismiss = { controller.showAlbumArtDialog = false }
             )
         }

@@ -1219,7 +1219,7 @@ fun PowerampRotaryKnob(
  * Poweramp Vertical Graphic Equalizer Slider (`PowerampEqBandSlider`):
  * Matches screenshot 03_eq_tab1.png:
  * - Vertical track line with subtle horizontal tick marks at top and bottom
- * - Glowing neon green bar below the thumb (`#00FF19`) for EQ frequency bands (or dark line for Preamp)
+ * - Glowing accent-coloured bar below the thumb for EQ frequency bands (or dark line for Preamp)
  * - Rounded vertical capsule thumb (`#2B2B2E`) with a lighter gray border and horizontal white dash inside
  * - Band label (`Preamp`, `31`, `62`, `125`, ...) and numeric dB value (`0.0`) at the bottom
  * - Smooth transition animation on preset switch and double-tap reset
@@ -1423,14 +1423,14 @@ fun PowerampEqBandSlider(
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
-            color = PowerampTextPrimary,
+            color = if (isPreamp) Color.White else PowerampTextPrimary, // the preamp pill is always dark
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold.appWeight,
             maxLines = 1
         )
         Text(
             text = "%.1f".format(dbValue),
-            color = PowerampTextSecondary,
+            color = if (isPreamp) Color(0xFF9EA0A5) else PowerampTextSecondary,
             fontSize = 11.sp,
             maxLines = 1
         )
@@ -1479,7 +1479,7 @@ fun PowerampFrequencyResponseGraph(
                     val amp = spectrumBars[idx]
                     val barH = (h * 0.78f * amp).coerceAtLeast(3f)
                     drawRoundRect(
-                        color = if (eqEnabled) Color(0x3800FF19) else Color(0x338E9095),
+                        color = if (eqEnabled) ThemeBerryPrimary.copy(alpha = 0x38 / 255f) else Color(0x338E9095),
                         topLeft = Offset(i * slot + slot * 0.15f, h - barH),
                         size = Size(slot * 0.7f, barH),
                         cornerRadius = CornerRadius(3f, 3f)

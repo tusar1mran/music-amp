@@ -133,6 +133,25 @@ class PowerampController(private val context: Context) {
     private val noArtIds = HashSet<Long>()
     fun getCachedArt(trackId: Long): Bitmap? = artCache.get(trackId)
 
+    /** Settings > Album Art > Delete Cache: downloaded covers and the in-memory art cache. */
+    fun deleteAlbumArtCache() {
+        scope.launch {
+            val n = withContext(Dispatchers.IO) { AlbumArtFetcher.deleteCache(context) }
+            artCache.evictAll()
+            noArtIds.clear()
+            showToast("Album art cache deleted", "$n downloaded cover${if (n == 1) "" else "s"} removed")
+        }
+    }
+
+    /** Settings > Album Art > Reset Negative Status: search again for albums that had no cover. */
+    fun resetAlbumArtNegativeStatus() {
+        scope.launch {
+            val n = withContext(Dispatchers.IO) { AlbumArtFetcher.resetNegativeStatus(context) }
+            noArtIds.clear()
+            showToast("Not-found status cleared", "$n album${if (n == 1) "" else "s"} will be searched again")
+        }
+    }
+
     /** Live display refresh rate (60/90/120/144 Hz), auto-adapted by MainActivity. */
     @Volatile var displayRefreshRateHz: Float = 60f
 
@@ -419,13 +438,17 @@ class PowerampController(private val context: Context) {
     /** Theme mode (Light / Dark / Black (OLED) / Follow system). Backed by the global [AppTheme] so every screen recolours instantly. */
     var skinTheme: String
         get() = AppTheme.mode
-        set(value) { AppTheme.mode = if (value in THEME_MODES) value else "Poweramp" }
+        set(value) {
+            val v = LEGACY_THEME_NAMES[value] ?: value
+            AppTheme.mode = if (v in THEME_MODES) v else "MusicAmp"
+        }
     /** Accent colour name, one of [ACCENT_COLORS]. */
     var accentColor: String
         get() = AppTheme.accent
         set(value) {
             val materialYouOk = value == MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            AppTheme.accent = if (ACCENT_COLORS.containsKey(value) || materialYouOk) value else POWERAMP_GREEN
+            val v = LEGACY_THEME_NAMES[value] ?: value
+            AppTheme.accent = if (ACCENT_COLORS.containsKey(v) || materialYouOk) v else SIGNATURE_ACCENT
         }
     var settingsTheme by mutableStateOf("Default") // "Default", "Light", "Dark", "Follow Day/Night"
     var settingsFont by mutableStateOf("Bold") // "Default", "Alternative font", "Bold", "Bold+"
@@ -433,6 +456,7 @@ class PowerampController(private val context: Context) {
     var playPauseMorphAnimation by mutableStateOf(true)
     var trackSlideTransitions by mutableStateOf(true)
     var showStatusBarOverlay by mutableStateOf(true)
+    var keepScreenOn by mutableStateOf(false)
     var showRatingPill by mutableStateOf(true)
     var showMetaLine by mutableStateOf(true)
     private var _filenameAsTitle by mutableStateOf(false)
@@ -2217,7 +2241,9 @@ class PowerampController(private val context: Context) {
                         updateSpectrum(active = true, dtSec = dtSec)
                     }
                     // Auto-adapt loop cadence to the device's live display refresh rate (60/90/120/144Hz)
-                    val hz = displayRefreshRateHz.coerceIn(30f, 240f)
+                    // While a visualization runs, cap the loop at the chosen "Rendering Frame Rate Target"
+                    val displayHz = displayRefreshRateHz.coerceIn(30f, 240f)
+                    val hz = if (visMode != VisMode.DISABLED) minOf(displayHz, visFpsTarget.toFloat()) else displayHz
                     val frameDelayMs = (1000f / hz).toLong().coerceIn(4L, 33L)
                     delay(frameDelayMs)
                 } else {
@@ -2453,15 +2479,59 @@ class PowerampController(private val context: Context) {
         scope.launch(Dispatchers.IO) { prefs.edit().putString("state", json).commit() }
     }
 
+    /** Settings > Misc > Export Settings/Data: writes settings, presets, ratings and tag edits as JSON. */
+    fun exportSettings(target: Uri) {
+        val json = JSONObject().apply {
+            put("format", "musicamp-settings")
+            put("version", 1)
+            put("state", JSONObject(buildStateJson()))
+        }.toString(2)
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(target, "wt")?.use { it.write(json.toByteArray()) } != null
+                } catch (_: Exception) { false }
+            }
+            if (ok) showToast("Settings exported") else showToast("Export failed", "Could not write the file")
+        }
+    }
+
+    /** Settings > Misc > Import Settings/Data: replaces the current settings with a file from [exportSettings]. */
+    fun importSettings(source: Uri) {
+        scope.launch {
+            val state = withContext(Dispatchers.IO) {
+                try {
+                    val text = context.contentResolver.openInputStream(source)?.use { it.readBytes().decodeToString() }
+                        ?: return@withContext null
+                    val root = JSONObject(text)
+                    if (root.optString("format") != "musicamp-settings") return@withContext null
+                    root.optJSONObject("state")
+                } catch (_: Exception) { null }
+            }
+            if (state == null) {
+                showToast("Import failed", "Not a MusicAmp settings file")
+                return@launch
+            }
+            withContext(Dispatchers.IO) { prefs.edit().putString("state", state.toString()).commit() }
+            restoreState()
+            AppTheme.font = settingsFont
+            scheduleEffects()
+            applyReplayGain()
+            refreshLibrary(showFeedback = false)
+            showToast("Settings imported")
+        }
+    }
+
     fun resetSettingsToDefault() {
-        skinTheme = "Poweramp"
-        accentColor = POWERAMP_GREEN
+        skinTheme = "MusicAmp"
+        accentColor = SIGNATURE_ACCENT
         settingsTheme = "Default"
         settingsFont = "Bold"
         smoothSeekbarAnimation = true
         playPauseMorphAnimation = true
         trackSlideTransitions = true
         showStatusBarOverlay = true
+        keepScreenOn = false
         showRatingPill = true
         showMetaLine = true
         filenameAsTitle = false
@@ -3532,6 +3602,7 @@ class PowerampController(private val context: Context) {
         o.put("skinTheme", skinTheme); o.put("accentColor", accentColor); o.put("settingsTheme", settingsTheme); o.put("settingsFont", settingsFont)
         o.put("smoothSeekbarAnimation", smoothSeekbarAnimation); o.put("playPauseMorphAnimation", playPauseMorphAnimation)
         o.put("trackSlideTransitions", trackSlideTransitions); o.put("showStatusBarOverlay", showStatusBarOverlay)
+        o.put("keepScreenOn", keepScreenOn)
         o.put("showRatingPill", showRatingPill); o.put("showMetaLine", showMetaLine); o.put("filenameAsTitle", filenameAsTitle)
         o.put("crossfadeEnabled", crossfadeEnabled); o.put("crossfadeDurationSec", crossfadeDurationSec.toDouble())
         o.put("gaplessEnabled", gaplessEnabled); o.put("replayGainMode", replayGainMode)
@@ -3688,6 +3759,7 @@ class PowerampController(private val context: Context) {
             playPauseMorphAnimation = o.optBoolean("playPauseMorphAnimation", playPauseMorphAnimation)
             trackSlideTransitions = o.optBoolean("trackSlideTransitions", trackSlideTransitions)
             showStatusBarOverlay = o.optBoolean("showStatusBarOverlay", showStatusBarOverlay)
+            keepScreenOn = o.optBoolean("keepScreenOn", keepScreenOn)
             showRatingPill = o.optBoolean("showRatingPill", showRatingPill)
             showMetaLine = o.optBoolean("showMetaLine", showMetaLine)
             _filenameAsTitle = o.optBoolean("filenameAsTitle", _filenameAsTitle)

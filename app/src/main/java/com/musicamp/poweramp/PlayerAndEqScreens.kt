@@ -68,6 +68,7 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -85,6 +86,8 @@ import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -128,7 +131,12 @@ private fun PowerampPlayerScreenContent(
     // Internet streams have no duration: show LIVE and disable seeking
     val isLive = controller.durationMs <= 0L && controller.currentStream != null
     val durationStr = if (isLive) "LIVE" else "%d:%02d".format(durationSec / 60, durationSec % 60)
-    val seekProgress = if (controller.durationMs <= 0L) 0f else controller.progressFraction.coerceIn(0f, 1f)
+    // "Waveseek Smooth Animation" off: the bar moves in whole-second steps instead of every frame
+    val seekProgress = when {
+        controller.durationMs <= 0L -> 0f
+        controller.smoothSeekbarAnimation || controller.isScrubbing -> controller.progressFraction.coerceIn(0f, 1f)
+        else -> ((controller.currentPositionMs / 1000L) * 1000L).toFloat() / controller.durationMs.toFloat()
+    }.coerceIn(0f, 1f)
 
     val visOn = controller.visMode != VisMode.DISABLED
     val playing = controller.isPlaying
@@ -238,6 +246,7 @@ private fun PowerampPlayerScreenContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val rating = track?.rating ?: 0
+                if (controller.showRatingPill) {
                 IconButton(onClick = { controller.toggleLikeCurrentTrack() }, enabled = track != null) {
                     Icon(
                         imageVector = if (rating == 1) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
@@ -254,6 +263,7 @@ private fun PowerampPlayerScreenContent(
                         tint = PowerampTextPrimary,
                         modifier = Modifier.size(26.dp)
                     )
+                }
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 // A-B repeat chip, shown only while set (long-press the elapsed time to set points)
@@ -706,7 +716,8 @@ private fun PowerampEqualizerScreenContent(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clickable { controller.currentEqSubTab = EqSubTab.VOLUME },
+                    .clickable(onClickLabel = "Volume, Balance and Tempo Tab") { controller.currentEqSubTab = EqSubTab.VOLUME }
+                    .semantics { contentDescription = "Volume, Balance and Tempo Tab" },
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -984,9 +995,9 @@ private fun EqualizerBandsAndToneSubTab(controller: PowerampController) {
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.MoreVert,
+                            imageVector = Icons.Filled.Refresh,
                             contentDescription = "Reset Equalizer",
-                            tint = Color.White,
+                            tint = PowerampTextPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                     }

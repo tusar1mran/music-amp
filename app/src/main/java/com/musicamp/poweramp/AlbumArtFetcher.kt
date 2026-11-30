@@ -34,6 +34,21 @@ object AlbumArtFetcher {
 
     private fun dir(context: Context) = File(context.filesDir, "art").also { it.mkdirs() }
 
+    /** Deletes every downloaded cover and "not found" marker. Returns the number of covers removed. */
+    fun deleteCache(context: Context): Int {
+        val files = dir(context).listFiles() ?: return 0
+        val covers = files.count { it.name.endsWith(".jpg") }
+        files.forEach { it.delete() }
+        return covers
+    }
+
+    /** Deletes only the "not found" markers, so albums without a cover are searched again. */
+    fun resetNegativeStatus(context: Context): Int {
+        val misses = dir(context).listFiles { f -> f.name.endsWith(".none") } ?: return 0
+        misses.forEach { it.delete() }
+        return misses.size
+    }
+
     /** Returns a cached or freshly downloaded cover, or null. Never throws. */
     suspend fun fetch(
         context: Context,

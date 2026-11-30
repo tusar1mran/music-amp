@@ -50,6 +50,8 @@ class PlaybackService : MediaBrowserService() {
     )
 
     private val scope = CoroutineScope(Dispatchers.Main)
+    private var headsetPresses = 0
+    private var headsetPressJob: Job? = null
     private var collectJob: Job? = null
     private var artJob: Job? = null
     private var session: MediaSession? = null
@@ -123,7 +125,30 @@ class PlaybackService : MediaBrowserService() {
                 override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
                     // "Headset buttons" off: swallow wired/Bluetooth media-button events
                     if (!controller.headsetButtonsEnabled) return true
-                    return super.onMediaButtonEvent(mediaButtonIntent)
+                    val ev: android.view.KeyEvent? = if (Build.VERSION.SDK_INT >= 33) {
+                        mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION") mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                    }
+                    val code = ev?.keyCode
+                    if (code != android.view.KeyEvent.KEYCODE_HEADSETHOOK && code != android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                        return super.onMediaButtonEvent(mediaButtonIntent)
+                    }
+                    // Headset button: 1 press play/pause, 2 presses next, 3 presses previous
+                    if (ev.action == android.view.KeyEvent.ACTION_DOWN && ev.repeatCount == 0) {
+                        headsetPresses++
+                        headsetPressJob?.cancel()
+                        headsetPressJob = scope.launch {
+                            kotlinx.coroutines.delay(HEADSET_MULTI_PRESS_MS)
+                            when (headsetPresses) {
+                                1 -> if (controller.isPlaying) controller.pause() else controller.play()
+                                2 -> controller.nextTrack()
+                                else -> controller.previousTrack()
+                            }
+                            headsetPresses = 0
+                        }
+                    }
+                    return true
                 }
 
                 override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
@@ -614,6 +639,7 @@ class PlaybackService : MediaBrowserService() {
     }
 
     companion object {
+        private const val HEADSET_MULTI_PRESS_MS = 400L
         private const val CHANNEL_ID = "playback"
         private const val NOTIFICATION_ID = 4242
         internal const val ACTION_TOGGLE = "com.musicamp.poweramp.TOGGLE"
